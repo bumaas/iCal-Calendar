@@ -126,6 +126,9 @@ The entries in Google Calendar read
 Now an entry is added under "Notifiers" for every status variable. In the example, a status variable for the paper bin is created. When a calendar entry contains the word "Papiertonne", the status variable is to be set to "true" 24 hours (= 1440 minutes) before and stay so until 5 hours after the date.
 ![image](docs/Instanz_Meldevariable_definieren.png)
 
+The reference points are the start and the end of the date: the status variable is "true" from start minus Prenotify until end plus Postnotify. An all-day date starts at 0:00 and ends at 0:00 of the following day. If the pickup is on a Tuesday, the variable in the example is "true" from Monday 0:00 until Wednesday 5:00.
+Negative values shrink the window. With a Postnotify of -360 minutes it already ends on Tuesday at 18:00, and a negative Prenotify makes it start later accordingly.
+
 A regular expression can be used as search pattern, too. The button "Test Regular Expression" tries it out.
 If a regular expression is invalid, this notifier never switches; its row in the list is highlighted, a note below the list names the expression (plus a warning in the log). The other notifiers and the reading of the calendar carry on.
 ![image](docs/Testfunktion_RegExpr.png)

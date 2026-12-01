@@ -127,6 +127,9 @@ Die Einträge im Google Kalender lauten
 Nun wird für jede zu erstellende Statusvariable ein Eintrag unter "Meldevariablen" angelegt. Im Beispiel soll eine Statusvariable für die Papiertonne erstellt werden. Wenn ein Kalendereintrag mit dem Begriff "Papiertonne" gefunden wird, soll die Statusvariable mit 24 Stunden Vorlauf (=1440 Minuten) und 5 Stunden Nachlauf auf "true" gesetzt werden.
 ![image](docs/Instanz_Meldevariable_definieren.png)
 
+Bezugspunkte sind Beginn und Ende des Termins: Die Statusvariable ist von Beginn minus Vorlauf bis Ende plus Nachlauf auf "true". Ein ganztägiger Termin beginnt um 0:00 Uhr und endet um 0:00 Uhr des Folgetags. Liegt die Abholung auf einem Dienstag, ist die Variable im Beispiel also von Montag 0:00 Uhr bis Mittwoch 5:00 Uhr "true".
+Negative Werte verkleinern das Fenster. Mit einem Nachlauf von -360 Minuten endet es schon am Dienstag um 18:00 Uhr, ein negativer Vorlauf lässt es entsprechend später beginnen.
+
 Als Suchbegriff kann auch ein "Regulärer Ausdruck" verwendet werden. Zum Testen des Ausdrucks gibt es eine Testfunktion.
 Ist ein regulärer Ausdruck ungültig, schaltet diese Meldevariable nie; die Zeile wird in der Liste farbig markiert, und unter der Liste steht, welcher Ausdruck betroffen ist (zusätzlich eine Warnung im Log). Die übrigen Meldevariablen und das Lesen des Kalenders laufen dabei weiter.
 ![image](docs/Testfunktion_RegExpr.png)
