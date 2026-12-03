@@ -7,7 +7,7 @@ Read and process iCal calendars in Symcon
 This library contains a module that feeds calendar information in iCal format into Symcon:
 * **iCal Calendar Reader**
 
-[Deutsche Version](readme.md)
+[Deutsche Version](README.md)
 
 **Table of contents**
 

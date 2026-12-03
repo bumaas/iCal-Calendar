@@ -39,12 +39,9 @@ pruefe(
 );
 
 echo "\nREADME nennt dieselbe Mindestversion\n";
-// Die deutsche README heißt noch readme.md; unter Linux (CI) zählt die Schreibweise.
-$dateien = scandir($wurzel) ?: [];
-$deutsch = in_array('README.md', $dateien, true) ? 'README.md' : 'readme.md';
 $badge   = '/Symcon%20Version-(\d+\.\d+)%20%3E-/';
 $stellen = [
-    $deutsch => [
+    'README.md' => [
         'Badge'           => $badge,
         'Voraussetzungen' => '/^\s*- Symcon ab Version (\d+\.\d+)\s*$/m',
     ],
