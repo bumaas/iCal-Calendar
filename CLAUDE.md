@@ -44,11 +44,14 @@ GUID `{5127CDDC-2859-4223-A870-4D26AC83622C}`).
   erst `ApplyChanges` — kein Dauerversuch mit falschen Zugangsdaten.
   **Timeout des Abrufs nur über `fetchTimeout()`** (Property `Timeout`, 5 bis 300 s, begrenzt auch
   per Skript gesetzte Werte, weil 0 bei curl „ohne Grenze“ heißt). Ein Abruf darf länger dauern
-  als das Abrufintervall: `refreshCalendar()` hält seinen Beginn im Buffer `ReadingSince`,
-  `UpdateCalendar` überspringt solange (`readInProgress()`), `ApplyChanges` und der Selbsttest
-  lesen immer. Die Sperre verfällt nach Timeout plus 120 s von selbst. **Keine Semaphore dafür:**
-  Die Doku nennt als Freigabe nur `IPS_SemaphoreLeave`, ein Abbruch an der Speichergrenze hielte
-  sie für immer (`tests/check-timeout.php`).
+  als das Abrufintervall: `refreshCalendar()` trägt seinen Beginn in den Buffer `ReadingSince` ein
+  (Liste mit Komma) und nimmt am Ende nur den eigenen Eintrag heraus, `UpdateCalendar` überspringt,
+  solange einer drinsteht (`readInProgress()`), `ApplyChanges` und der Selbsttest lesen immer. Ein
+  Eintrag verfällt nach Timeout plus 120 s von selbst. **Keine Semaphore dafür:** Die Doku nennt
+  als Freigabe nur `IPS_SemaphoreLeave`, ein Abbruch an der Speichergrenze hielte sie für immer
+  (`tests/check-timeout.php`). Der Knopf „Kalender laden“ erkennt das Überspringen an `null` bei
+  Status 102. Den Rat zum Timeout gibt es nur bei curl-Fehler 28 (`$curlError`), Status 207
+  entsteht auch aus curl 35 (`tests/check-read-lock.php`).
 - `iCalCalendarReader/iCalImporter.php` — eigenständige Importklasse (auch ohne Symcon nutzbar,
   Konstruktor nimmt Logger-Callables und optional ein Referenzdatum für das Cache-Fenster).
 - `libs/iCalcreator-master` — iCalcreator (Parser), `libs/php-rrule-master` — RRULE-Auswertung.
@@ -89,7 +92,7 @@ Kalender ginge verloren) — deshalb muss regulateTimezones alle TZIDs auflösen
 ## Tests
 
 - **Modultests gegen den Kernel-Stub** (`symcon/SymconStubs`, Submodul `tests/stubs`, gepinnt
-  auf `31f2e04`), gemeinsamer Aufbau in `tests/harness.php`:
+  auf `be1e942`), gemeinsamer Aufbau in `tests/harness.php`:
   - Netz-Naht: nur `fetchUrl()` (der curl-Aufruf) ist überschrieben und liefert `$urlAntwort`
     ([Inhalt|false, curl-Nr., curl-Text], Helfer `antwortKalender`/`antwortInhalt`/
     `antwortCurlFehler`, SabreDAV-Fehlerdokument `SABRE_NICHT_ANGEMELDET`). Auswertung,
@@ -126,6 +129,9 @@ Kalender ginge verloren) — deshalb muss regulateTimezones alle TZIDs auflösen
     Abrufsperre (übersprungener zweiter Abruf, Freigabe nach Ausnahme, Verfall). Die Netz-Naht
     `fetchUrl()` bekommt den Timeout als fünften Parameter, die Harness hält ihn in `$urlTimeouts`
     fest; `$waehrendAbruf` läuft einmal mitten im Abruf.
+  - `php tests/check-read-lock.php` — Abrufsperre mit mehreren Abrufen (Übernehmen neben einem
+    Timer-Abruf, fremder PHP-Thread, gleiche Sekunde), Knopf „Kalender laden“ (der Test führt
+    dessen `onClick` aus), Rat zum Timeout nur bei curl 28.
 - `php tests/check-compatibility.php` — `compatibility.version` mindestens 8.1 (wegen
   `IPSModuleStrict`), `compatibility.date` 0, beide README nennen dieselbe Version.
 - `php tests/check_presentations.php` — Darstellungen gegen bekannte Presentation-GUIDs.
