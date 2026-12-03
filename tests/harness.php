@@ -40,14 +40,30 @@ final class iCalCalendarReaderHarness extends iCalCalendarReader
      */
     public ?array $urlAntwort = null;
     public int $urlAbrufe     = 0;
+    /** @var list<int> Timeout in Sekunden je Abruf, -1 = das Modul hat keinen übergeben */
+    public array $urlTimeouts = [];
+    /** läuft einmal mitten im nächsten Abruf, z. B. für einen zweiten Abruf währenddessen */
+    public ?Closure $waehrendAbruf = null;
 
-    protected function fetchUrl(string $url, string $username, string $password, bool $disableSslVerification): array
+    protected function fetchUrl(string $url, string $username, string $password, bool $disableSslVerification, int $timeoutSeconds = -1): array
     {
         if ($this->urlAntwort === null) {
             throw new RuntimeException('Test ohne $urlAntwort würde echt ins Netz gehen');
         }
         $this->urlAbrufe++;
+        $this->urlTimeouts[] = $timeoutSeconds;
+        if ($this->waehrendAbruf !== null) {
+            $dabei               = $this->waehrendAbruf;
+            $this->waehrendAbruf = null;
+            $dabei();
+        }
         return $this->urlAntwort;
+    }
+
+    /** Instanz-Buffer von außen setzen, z. B. die Sperre eines abgebrochenen Abrufs */
+    public function setzePuffer(string $name, string $daten): void
+    {
+        $this->SetBuffer($name, $daten);
     }
 
     /** @var list<array{0: string, 1: mixed}> jedes SetValue */

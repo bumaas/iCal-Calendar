@@ -42,6 +42,13 @@ GUID `{5127CDDC-2859-4223-A870-4D26AC83622C}`).
   liefert `[]` — ein Tippfehler in einem Notifier legte sonst alle übrigen und jedes Skript lahm.
   Bei 201/203/205 liest der Abruf-Timer bewusst nicht weiter (`UpdateCalendar` prüft den Status),
   erst `ApplyChanges` — kein Dauerversuch mit falschen Zugangsdaten.
+  **Timeout des Abrufs nur über `fetchTimeout()`** (Property `Timeout`, 5 bis 300 s, begrenzt auch
+  per Skript gesetzte Werte, weil 0 bei curl „ohne Grenze“ heißt). Ein Abruf darf länger dauern
+  als das Abrufintervall: `refreshCalendar()` hält seinen Beginn im Buffer `ReadingSince`,
+  `UpdateCalendar` überspringt solange (`readInProgress()`), `ApplyChanges` und der Selbsttest
+  lesen immer. Die Sperre verfällt nach Timeout plus 120 s von selbst. **Keine Semaphore dafür:**
+  Die Doku nennt als Freigabe nur `IPS_SemaphoreLeave`, ein Abbruch an der Speichergrenze hielte
+  sie für immer (`tests/check-timeout.php`).
 - `iCalCalendarReader/iCalImporter.php` — eigenständige Importklasse (auch ohne Symcon nutzbar,
   Konstruktor nimmt Logger-Callables und optional ein Referenzdatum für das Cache-Fenster).
 - `libs/iCalcreator-master` — iCalcreator (Parser), `libs/php-rrule-master` — RRULE-Auswertung.
@@ -114,6 +121,13 @@ Kalender ginge verloren) — deshalb muss regulateTimezones alle TZIDs auflösen
     Fälle, dass keine Zeile englisch bleibt. Neue `statusText()`-Werte brauchen deshalb einen
     `locale.json`-Eintrag, den `check_locale.php` nicht verlangt.
   - `php tests/check-variable-registration.php` — Idents, Typen, Positionen der Notifier-Variablen.
+  - `php tests/check-timeout.php` — Property `Timeout` (Standard, Grenzen, Formularfeld,
+    Übersetzung), Hinweis auf die Einstellung in Log-Warnung und Selbsttest bei Status 207,
+    Abrufsperre (übersprungener zweiter Abruf, Freigabe nach Ausnahme, Verfall). Die Netz-Naht
+    `fetchUrl()` bekommt den Timeout als fünften Parameter, die Harness hält ihn in `$urlTimeouts`
+    fest; `$waehrendAbruf` läuft einmal mitten im Abruf.
+- `php tests/check-compatibility.php` — `compatibility.version` mindestens 8.1 (wegen
+  `IPSModuleStrict`), `compatibility.date` 0, beide README nennen dieselbe Version.
 - `php tests/check_presentations.php` — Darstellungen gegen bekannte Presentation-GUIDs.
 - `php tests/check_locale.php` — Übersetzungs-Vollständigkeit (Translate-Texte vs. locale.json).
 - `php tests/check-readme.php` — Doku-Sperrklinke (README de/en gegen Modul, bekannte Lücken

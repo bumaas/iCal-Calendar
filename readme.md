@@ -1,7 +1,7 @@
 iCal Calendar in Symcon lesen und verarbeiten
 ===
 
-[![Version](https://img.shields.io/badge/Symcon%20Version-8.0%20%3E-green.svg)](https://www.symcon.de/de/service/dokumentation/)
+[![Version](https://img.shields.io/badge/Symcon%20Version-8.1%20%3E-green.svg)](https://www.symcon.de/de/service/dokumentation/)
 [![Checks](https://github.com/bumaas/iCal-Calendar/actions/workflows/check.yml/badge.svg)](https://github.com/bumaas/iCal-Calendar/actions/workflows/check.yml)
 
 Diese Bibliothek beinhaltet ein Modul zur Einspeisung von Kalenderinformationen im iCal-Format in Symcon:
@@ -39,7 +39,7 @@ Diese Bibliothek nutzt folgende externe Bibliotheken im Verzeichnis `libs`:
 
 ### 2. Voraussetzungen
 
-- Symcon ab Version 8.0
+- Symcon ab Version 8.1
 - Kalender im iCal-Format
 
 
@@ -65,6 +65,7 @@ Unter "Instanz hinzufügen" eine Instanz **iCal Calendar Reader** hinzufügen.
 | DaysToCache                    | integer | 30                     | Anzahl der Tage, für die Ereignisse in der Zukunft gelesen werden sollen                                                                                                                                                                                               |
 | DaysToCacheBack                | integer | 30                     | Anzahl der Tage, für die Ereignisse in der Vergangenheit gelesen werden sollen                                                                                                                                                                                         |
 | UpdateFrequency                | integer | 15                     | Alle wieviel Minuten soll die Quelle gelesen werden                                                                                                                                                                                                                    |
+| Timeout                        | integer | 30                     | Nach wie vielen Sekunden der Abruf der Quelle abgebrochen wird (5 bis 300, Timeout für den Kalenderabruf). Liefert der Server den Kalender nur langsam aus, den Wert erhöhen |
 | WriteDebugInformationToLogfile | boolean | false                  | legt fest, ob die Debug Informationen zusätzlich in das Standard Logfile geschrieben werden sollen. <b>Wichtig:</b> dazu muss der Symcon Spezialschalter 'LogfileVerbose' aktiviert sein                                                                               |
 | <b>Notifiers</b>               |         |                        |                                                                                                                                                                                                                                                                        |
 | Ident                          | string  | NOTIFIER + lfd. Nummer | Ident der Statusvariablen                                                                                                                                                                                                                                              |
@@ -106,6 +107,8 @@ Für den Fall, dass eine vorliegende Kalenderdatei mit Terminen (z. B. eine iCa
 Sobald eine URL bzw. eine Media-ID angegeben und gespeichert wurde, beginnt die Synchronisierung. Bei jedem Übernehmen der Einstellungen wird der Kalender sofort gelesen und alle Meldevariablen werden aktualisiert – auch bei einem Aktualisierungsintervall von 0.
 
 Wird das Medienobjekt später gelöscht oder enthält es keine Datei, liest die Instanz stattdessen die Kalender-URL. Ohne URL geht sie in den Status 201 und meldet den Konfigurationsfehler im Log.
+
+Antwortet der Server nicht innerhalb des Timeouts, geht die Instanz in den Status 207 und liest beim nächsten Abruf wieder. Solange ein Abruf läuft, startet das Aktualisierungsintervall keinen zweiten.
 
 Ist die Liste der Meldevariablen ungültig (z. B. per Skript als doppelt kodierter JSON-Text gesetzt), geht die Instanz in den Status 208 und meldet im Log, wie die Liste richtig aussieht; vorhandene Meldevariablen bleiben dabei erhalten.
 
@@ -174,6 +177,7 @@ Diese Funktion wird intern jede Minute aufgerufen.
 Forciert ein sofortiger Neuladen des Kalenders.
 Diese Funktion wird intern regelmäßig, wie im Aktualisierungsintervall konfiguriert, aufgerufen.
 Gibt ein Array mit den zwischengespeicherten und in die lokale Zeitzone übertragenen Kalenderdaten als JSON-kodierten String aus. 
+Scheitert das Lesen oder läuft noch ein anderer Abruf, ist das Ergebnis `null`.
  
 `json_string ICCR_GetNotifierPresenceReason(integer $InstanceID, string $ident);`   
 Gibt den Termin, der die Meldevariable mit dem Ident `$ident` (z. B. `NOTIFIER1`) bei der letzten Auswertung aktiv gemacht hat, als JSON-kodierten String aus; war sie inaktiv oder noch nicht ausgewertet, `[]`.

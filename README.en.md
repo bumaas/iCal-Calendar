@@ -1,7 +1,7 @@
 Read and process iCal calendars in Symcon
 ===
 
-[![Version](https://img.shields.io/badge/Symcon%20Version-8.0%20%3E-green.svg)](https://www.symcon.de/en/service/documentation/)
+[![Version](https://img.shields.io/badge/Symcon%20Version-8.1%20%3E-green.svg)](https://www.symcon.de/en/service/documentation/)
 [![Checks](https://github.com/bumaas/iCal-Calendar/actions/workflows/check.yml/badge.svg)](https://github.com/bumaas/iCal-Calendar/actions/workflows/check.yml)
 
 This library contains a module that feeds calendar information in iCal format into Symcon:
@@ -39,7 +39,7 @@ This library uses the following external libraries in the directory `libs`:
 
 ### 2. Requirements
 
-- Symcon 8.0 or later
+- Symcon 8.1 or later
 - a calendar in iCal format
 
 
@@ -65,6 +65,7 @@ Add an instance **iCal Calendar Reader** under "Add instance".
 | DaysToCache                    | integer | 30                     | number of days for which future dates are read (Cache size (Future))                                                                                                                                                                   |
 | DaysToCacheBack                | integer | 30                     | number of days for which past dates are read (Cache size (Past))                                                                                                                                                                       |
 | UpdateFrequency                | integer | 15                     | how often the source is read, in minutes (Update Interval)                                                                                                                                                                             |
+| Timeout                        | integer | 30                     | after how many seconds reading the source is aborted (5 to 300, Timeout for reading the calendar). Raise it if the server delivers the calendar slowly |
 | WriteDebugInformationToLogfile | boolean | false                  | writes the debug information to the standard log file as well. <b>Important:</b> this needs the Symcon special switch 'LogfileVerbose'                                                                                                |
 | <b>Notifiers</b>               |         |                        |                                                                                                                                                                                                                                        |
 | Ident                          | string  | NOTIFIER + number      | ident of the status variable                                                                                                                                                                                                           |
@@ -105,6 +106,8 @@ To use an existing calendar file (for example an iCal file with the collection d
 Synchronization starts as soon as a URL or a media object is entered and saved. Every time the settings are applied, the calendar is read at once and all notifier variables are updated, even with an update interval of 0.
 
 If the media object is deleted later or does not contain a file, the instance reads the calendar URL instead. Without a URL it goes to status 201 and reports the configuration error in the log.
+
+If the server does not answer within the timeout, the instance goes to status 207 and reads again at the next update. While a read is running, the update interval does not start a second one.
 
 If the notifier list is invalid (for example set by script as a twice encoded JSON text), the instance goes to status 208 and the log explains what the list must look like; existing notifier variables are kept.
 
@@ -173,6 +176,7 @@ The module calls this function every minute.
 Reloads the calendar at once.
 The module calls this function regularly, as set in the update interval.
 Returns the cached calendar data, converted to the local time zone, as a JSON encoded string. 
+If reading fails or another read is still running, the result is `null`.
  
 `json_string ICCR_GetNotifierPresenceReason(integer $InstanceID, string $ident);`   
 Returns the date that made the notifier variable with the ident `$ident` (for example `NOTIFIER1`) active at the last evaluation, as a JSON encoded string; if it was inactive or not evaluated yet, `[]`.

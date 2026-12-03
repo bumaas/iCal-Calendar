@@ -69,6 +69,7 @@ class iCalCalendarReader extends IPSModuleStrict
     private const ICCR_PROPERTY_UPDATE_FREQUENCY                   = 'UpdateFrequency';
     private const ICCR_PROPERTY_WRITE_DEBUG_INFORMATION_TO_LOGFILE = 'WriteDebugInformationToLogfile';
     private const ICCR_PROPERTY_ICAL_MEDIA_ID                      = 'iCalMediaID';
+    private const ICCR_PROPERTY_TIMEOUT                            = 'Timeout';
 
     private const ICCR_PROPERTY_NOTIFIERS              = 'Notifiers';
     private const ICCR_PROPERTY_NOTIFIER_IDENT         = 'Ident';
@@ -86,6 +87,14 @@ class iCalCalendarReader extends IPSModuleStrict
     private const DEBUG_MAX_BYTES    = 300; // längere Debug-Daten werden gekürzt
     private const IMPORT_DEBUG_LINES = 20;  // Debug-Zeilen des Importers je Abruf
     private const IMPORT_MEMORY_LIMIT_MB = 256; // Speichergrenze für den Import, siehe raiseMemoryLimitForImport()
+
+    private const TIMEOUT_DEFAULT = 30;  // Sekunden für den ganzen Abruf (Property Timeout)
+    private const TIMEOUT_MIN     = 5;
+    private const TIMEOUT_MAX     = 300;
+    private const CONNECT_TIMEOUT = 20;  // Sekunden bis zur Verbindung, nie länger als der ganze Abruf
+
+    private const BUFFER_READING_SINCE = 'ReadingSince'; // Beginn des laufenden Abrufs (Unix-Zeit), '' = keiner
+    private const READ_LOCK_MARGIN     = 120; // Sekunden Zuschlag für den Import, danach gilt die Sperre als verwaist
 
     private const TIMER_TRIGGERNOTIFICATIONS = 'TriggerCalendarNotifications';
     private const TIMER_UPDATECALENDAR       = 'UpdateCalendar';
@@ -144,6 +153,7 @@ class iCalCalendarReader extends IPSModuleStrict
         $this->RegisterPropertyInteger(self::ICCR_PROPERTY_DAYSTOCACHE, 30);
         $this->RegisterPropertyInteger(self::ICCR_PROPERTY_DAYSTOCACHEBACK, 30);
         $this->RegisterPropertyInteger(self::ICCR_PROPERTY_UPDATE_FREQUENCY, 15);
+        $this->RegisterPropertyInteger(self::ICCR_PROPERTY_TIMEOUT, self::TIMEOUT_DEFAULT);
         $this->RegisterPropertyBoolean(self::ICCR_PROPERTY_WRITE_DEBUG_INFORMATION_TO_LOGFILE, false);
         $this->RegisterPropertyString(self::ICCR_PROPERTY_NOTIFIERS, json_encode([], JSON_THROW_ON_ERROR));
 
@@ -487,6 +497,14 @@ class iCalCalendarReader extends IPSModuleStrict
                     'suffix'  => 'minutes'
                 ],
                 [
+                    'type'    => 'NumberSpinner',
+                    'name'    => self::ICCR_PROPERTY_TIMEOUT,
+                    'caption' => 'Timeout for reading the calendar',
+                    'suffix'  => 'seconds',
+                    'minimum' => self::TIMEOUT_MIN,
+                    'maximum' => self::TIMEOUT_MAX
+                ],
+                [
                     'type'    => 'CheckBox',
                     'name'    => self::ICCR_PROPERTY_WRITE_DEBUG_INFORMATION_TO_LOGFILE,
                     'caption' => 'Debug information are written additionally to standard logfile'
@@ -508,7 +526,7 @@ class iCalCalendarReader extends IPSModuleStrict
             [
                 'type'    => 'Label',
                 'visible' => false,
-                'caption' => 'ICCR_UpdateCalendar($InstanceID) reads the calendar now, stores it as cache and returns all dates of the cache window as a JSON list (Name, Location, Description, Categories, From/To as Unix time, FromS/ToS as text, allDay, Status, UID, Alarms in seconds relative to From), or null if reading failed (the instance status says why). ICCR_GetCachedCalendar($InstanceID) returns the same list from the last read without contacting the server; it is empty while the instance is not active.'
+                'caption' => 'ICCR_UpdateCalendar($InstanceID) reads the calendar now, stores it as cache and returns all dates of the cache window as a JSON list (Name, Location, Description, Categories, From/To as Unix time, FromS/ToS as text, allDay, Status, UID, Alarms in seconds relative to From), or null if reading failed (the instance status says why) or another read is still running. ICCR_GetCachedCalendar($InstanceID) returns the same list from the last read without contacting the server; it is empty while the instance is not active.'
             ],
             [
                 'type'    => 'Label',
@@ -792,7 +810,8 @@ class iCalCalendarReader extends IPSModuleStrict
             $url,
             $this->ReadPropertyString(self::ICCR_PROPERTY_USERNAME),
             $this->ReadPropertyString(self::ICCR_PROPERTY_PASSWORD),
-            $this->ReadPropertyBoolean(self::ICCR_PROPERTY_DISABLE_SSL_VERIFYPEER)
+            $this->ReadPropertyBoolean(self::ICCR_PROPERTY_DISABLE_SSL_VERIFYPEER),
+            $this->fetchTimeout()
         );
         $content = is_string($result) ? $result : '';
 
@@ -816,7 +835,7 @@ class iCalCalendarReader extends IPSModuleStrict
         der eigentliche Netzzugriff - einzige Naht für Tests
         liefert [Inhalt oder false, curl-Fehlernummer, curl-Fehlertext]
      */
-    protected function fetchUrl(string $url, string $username, string $password, bool $disableSslVerification): array
+    protected function fetchUrl(string $url, string $username, string $password, bool $disableSslVerification, int $timeoutSeconds): array
     {
         $curl = curl_init();
         curl_setopt($curl, CURLOPT_URL, $url);
@@ -831,8 +850,8 @@ class iCalCalendarReader extends IPSModuleStrict
                 curl_setopt($curl, CURLOPT_SSL_VERIFYHOST, 2);
             }
         }
-        curl_setopt($curl, CURLOPT_CONNECTTIMEOUT, 20);
-        curl_setopt($curl, CURLOPT_TIMEOUT, 30);
+        curl_setopt($curl, CURLOPT_CONNECTTIMEOUT, min(self::CONNECT_TIMEOUT, $timeoutSeconds));
+        curl_setopt($curl, CURLOPT_TIMEOUT, $timeoutSeconds);
         curl_setopt($curl, CURLOPT_FOLLOWLOCATION, true);
         curl_setopt($curl, CURLOPT_MAXREDIRS, 5); // educated guess
         curl_setopt($curl, CURLOPT_RETURNTRANSFER, true);
@@ -853,6 +872,31 @@ class iCalCalendarReader extends IPSModuleStrict
         curl_close($curl);
 
         return [$content, $curl_error_nr, $curl_error_str];
+    }
+
+    /*
+        Timeout des Abrufs in Sekunden. Das Formular lässt nur TIMEOUT_MIN bis TIMEOUT_MAX zu; ein
+        per Skript gesetzter Wert außerhalb wird begrenzt, denn 0 hieße bei curl "ohne Grenze".
+     */
+    private function fetchTimeout(): int
+    {
+        // Reload-Fenster: Code schon neu, Property noch nicht registriert - dann liefert der Kernel false
+        $seconds = @$this->ReadPropertyInteger(self::ICCR_PROPERTY_TIMEOUT);
+        if (!is_int($seconds)) {
+            return self::TIMEOUT_DEFAULT;
+        }
+        return max(self::TIMEOUT_MIN, min(self::TIMEOUT_MAX, $seconds));
+    }
+
+    /*
+        Läuft noch ein Abruf? Sein Beginn steht in einem Buffer. Die Sperre verfällt nach Timeout
+        plus Zuschlag für den Import von selbst: Bricht ein Abruf hart ab (Speichergrenze), käme
+        die Freigabe nie. Deshalb auch keine Semaphore, die gibt laut Doku nur IPS_SemaphoreLeave frei.
+     */
+    private function readInProgress(): bool
+    {
+        $since = (int) $this->GetBuffer(self::BUFFER_READING_SINCE);
+        return $since > 0 && time() - $since < $this->fetchTimeout() + self::READ_LOCK_MARGIN;
     }
 
     /*
@@ -995,7 +1039,13 @@ class iCalCalendarReader extends IPSModuleStrict
             ],
             self::STATUS_INST_OPERATION_TIMED_OUT => [
                 (string) $status,
-                sprintf('Timeout reading the calendar from %s%s - %s', $server, $detail, $retry)
+                sprintf(
+                    'Timeout reading the calendar from %s%s - %s; if the server is only slow, raise "Timeout for reading the calendar" under "Expert Parameters" (now %d seconds)',
+                    $server,
+                    $detail,
+                    $retry,
+                    $this->fetchTimeout()
+                )
             ],
             self::STATUS_INST_UNEXPECTED_RESPONSE => [
                 (string) $status,
@@ -1152,6 +1202,12 @@ class iCalCalendarReader extends IPSModuleStrict
             return null;
         }
 
+        // Ein Abruf darf länger dauern als das Abrufintervall; dann nicht noch einen daneben starten
+        if ($this->readInProgress()) {
+            $this->Logger_Dbg(__FUNCTION__, 'previous read still running, skipped');
+            return null;
+        }
+
         return $this->refreshCalendar();
     }
 
@@ -1159,7 +1215,14 @@ class iCalCalendarReader extends IPSModuleStrict
     private function refreshCalendar(): ?string
     {
         $TheOldCalendar = $this->ReadAttributeString(self::ICCR_ATTRIBUTE_CALENDAR_BUFFER);
-        $TheNewCalendar = $this->ReadCalendar();
+        // Sperre für den Abruf-Timer, siehe readInProgress(). ApplyChanges liest immer, damit
+        // geänderte Einstellungen sofort gelten.
+        $this->SetBuffer(self::BUFFER_READING_SINCE, (string) time());
+        try {
+            $TheNewCalendar = $this->ReadCalendar();
+        } finally {
+            $this->SetBuffer(self::BUFFER_READING_SINCE, '');
+        }
         $this->Logger_Dbg(
             __FUNCTION__,
             sprintf(
@@ -1575,8 +1638,13 @@ class iCalCalendarReader extends IPSModuleStrict
             self::STATUS_INST_INVALID_URL           => $this->Translate('Configuration: correct the URL.'),
             self::STATUS_INST_SSL_ERROR             => $this->Translate('Configuration: check the server certificate, or tick "Disable Verification of SSL Certificate".'),
             self::STATUS_INST_INVALID_USER_PASSWORD => $this->Translate('Configuration: correct user name and password.'),
-            self::STATUS_INST_CONNECTION_ERROR,
-            self::STATUS_INST_OPERATION_TIMED_OUT   => $this->Translate('Server not reachable: try again later; if it persists, check the address.'),
+            self::STATUS_INST_CONNECTION_ERROR      => $this->Translate('Server not reachable: try again later; if it persists, check the address.'),
+            self::STATUS_INST_OPERATION_TIMED_OUT   => sprintf(
+                $this->Translate('Server too slow or not reachable: if it is only slow, raise "%s" under "%s" (now %d seconds); otherwise try again later.'),
+                $this->Translate('Timeout for reading the calendar'),
+                $this->Translate('Expert Parameters'),
+                $this->fetchTimeout()
+            ),
             self::STATUS_INST_UNEXPECTED_RESPONSE   => $this->Translate('Configuration: the URL does not return an iCal calendar; use the export/subscription link of the calendar.'),
             default                                 => '',
         };
